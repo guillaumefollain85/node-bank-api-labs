@@ -3,6 +3,7 @@
 import { createServer } from "node:http";
 import { transactions } from "./data/transactions.js";
 import { getBalance } from "./functions/balance.js";
+import { renderReport } from "./functions/report.js";
 import { filterByCategory, findById } from "./functions/search.js";
 import { getTransactionErrors } from "./functions/validation.js";
 import { readJsonBody } from "./lib/read-json-body.js";
@@ -44,6 +45,7 @@ const createTransaction = (res, body) => {
 
 const server = createServer((req, res) => {
   console.log(req.method, req.url);
+  console.log(req.headers.accept);
 
   // pathname contient le chemin sans les paramètres : /transactions?category=courses → /transactions
   const url = new URL(`http://localhost${req.url}`);
@@ -100,6 +102,12 @@ const server = createServer((req, res) => {
   }
 
   if (pathname === "/balance") {
+    res.setHeader("Vary", "Accept");
+    if (req.headers.accept !== undefined && req.headers.accept.includes("text/html")) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(renderReport(transactions));
+      return;
+    }
     sendJson(res, 200, { balance: getBalance(transactions) });
     return;
   }
