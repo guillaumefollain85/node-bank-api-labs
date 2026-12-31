@@ -5,9 +5,42 @@ import { transactions } from "./data/transactions.js";
 import { getBalance } from "./functions/balance.js";
 import { filterByCategory, findById } from "./functions/search.js";
 import { sendJson } from "./lib/send-json.js";
+import { readJsonBody } from "./lib/read-json-body.js";
+import { getTransactionErrors } from "./functions/validation.js";
 
 const PORT = 3000;
 const TRANSACTION_PATH = "/transactions/";
+
+const createTransaction = (res, body) => {
+  if (body === undefined) {
+    sendJson(res, 400, { error: "JSON invalide" });
+    return;
+  }
+  if (
+    Object.values(body).includes("isAdmin: true") ||
+    Object.entries(body).includes("isAdmin: true")
+  ) {
+    sendJson(res, 400, { error: "isAdmin: true n'est pas autorisé" });
+    return;
+  }
+  let msgErr = getTransactionErrors(body);
+  if (msgErr.length !== 0) {
+    sendJson(res, 400, { errors: msgErr });
+    return;
+  }
+
+  // On ne garde que les champs attendus, même si le client en envoie d'autres
+  const transaction = {
+    id: transactions.at(-1).id + 1,
+    label: body.label,
+    category: body.category,
+    amount: body.amount,
+  };
+  transactions.push(transaction);
+
+  res.setHeader("Location", `${TRANSACTION_PATH}${transaction.id}`);
+  sendJson(res, 201, transaction);
+};
 
 const server = createServer((req, res) => {
   console.log(req.method, req.url);
@@ -16,8 +49,16 @@ const server = createServer((req, res) => {
   const url = new URL(`http://localhost${req.url}`);
   const pathname = url.pathname;
 
+  if (req.method === "POST" && pathname === "/transactions") {
+    readJsonBody(req, (body) => {
+      console.log(body);
+      createTransaction(res, body);
+    });
+    return;
+  }
+
   if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
+    res.setHeader("Allow", pathname === "/transactions" ? "GET, POST" : "GET");
     sendJson(res, 405, { error: "Méthode non autorisée" });
     return;
   }
